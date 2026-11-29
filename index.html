@@ -202,7 +202,7 @@ const pages=[
 let selectedTeam='';
 
 let teams=read('teams',[]),players=read('players',[]),comps=read('comps',[]),matches=read('matches',[]),champions=read('champions',[]),awards=read('awards',[]),season=read('season',2026),page='home';
-if(!comps.some(c=>String(c.name||'').trim().toLowerCase()==='segunda división'))comps.push({id:uid(),name:'Segunda División',format:'Liga a una vuelta',participantType:'club',legs:1,roundCount:20,teams:[],fixtures:[]});
+
  let datosCompartidos = null;
 
 async function inicializarDatosCompartidos() {
@@ -254,6 +254,7 @@ settings.tactics={
  ...(settings.tactics||{})
 };
 const uid=()=>Math.random().toString(36).slice(2,9)+Date.now().toString(36);
+if(!comps.some(c=>String(c.name||'').trim().toLowerCase()==='segunda división'))comps.push({id:uid(),name:'Segunda División',format:'Liga a una vuelta',participantType:'club',legs:1,roundCount:20,teams:[],fixtures:[]});
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const defaults={
  apps:0,
