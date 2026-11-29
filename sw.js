@@ -1,5 +1,5 @@
 
-const CACHE = 'soccer-sim-2026-v22';
+const CACHE = 'soccer-sim-2026-v23';
 
 const FILES = [
   './',
