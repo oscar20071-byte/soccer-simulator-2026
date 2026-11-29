@@ -320,9 +320,8 @@ function teamMatchPool(name){
  const team=teams.find(t=>t.name===name);
  const preferred=(team?.startingLineup||[]).map(id=>available.find(p=>p.id===id)).filter(Boolean);
  const starters=preferred.filter((p,i,a)=>a.findIndex(x=>x.id===p.id)===i);
- const rest=available.filter(p=>!starters.some(x=>x.id===p.id)).sort((a,b)=>b.rating-a.rating);
- const first=[...starters,...rest].slice(0,11);
- return [...first,...rest.filter(p=>!first.some(x=>x.id===p.id))];
+ const rest=available.filter(p=>!starters.some(x=>x.id===p.id)).sort((a,b)=>(b.rating||0)-(a.rating||0));
+ return [...starters,...rest];
 }
 function parseClubHeader(line){
  const m=String(line||'').trim().match(/^(.+?)\s*\(\s*(\d{1,3})\s*\)$/);
@@ -488,15 +487,40 @@ function copyFallback(text){
  area.style.opacity='0';
  document.body.appendChild(area);
  area.select();
-
- try{
-  const copied=document.execCommand('copy');
-  toast(copied?'¡Informe copiado para Discord!':'No se pudo copiar el informe.');
- }catch(error){
-  toast('No se pudo copiar el informe.');
- }
-
+ try{const copied=document.execCommand('copy');toast(copied?'¡Informe copiado para Discord!':'No se pudo copiar el informe.');}
+ catch(error){toast('No se pudo copiar el informe.');}
  area.remove();
+}
+function discordBold(value){
+ const map={A:'𝐀',B:'𝐁',C:'𝐂',D:'𝐃',E:'𝐄',F:'𝐅',G:'𝐆',H:'𝐇',I:'𝐈',J:'𝐉',K:'𝐊',L:'𝐋',M:'𝐌',N:'𝐍',O:'𝐎',P:'𝐏',Q:'𝐐',R:'𝐑',S:'𝐒',T:'𝐓',U:'𝐔',V:'𝐕',W:'𝐖',X:'𝐗',Y:'𝐘',Z:'𝐙',0:'𝟎',1:'𝟏',2:'𝟐',3:'𝟑',4:'𝟒',5:'𝟓',6:'𝟔',7:'𝟕',8:'𝟖',9:'𝟗'};
+ return String(value??'').toUpperCase().split('').map(ch=>map[ch]||ch).join('');
+}
+function roundReportText(competition,round){
+ const games=matches.filter(m=>m.competition===competition&&Number(m.round)===Number(round));
+ if(!games.length)return '';
+ const intros=['¡La emoción de {league} continúa! {count} encuentros dejaron grandes actuaciones y puntos importantes en la lucha por la competición.','¡Jornada intensa en {league}! {count} partidos marcaron el pulso de la clasificación y dejaron momentos para recordar.','¡El espectáculo no se detiene en {league}! Tras {count} encuentros, la lucha por los objetivos sigue más emocionante que nunca.','¡Otra fecha vibrante de {league}! {count} enfrentamientos trajeron goles, emoción y movimientos importantes en la tabla.'];
+ const intro=intros[(Math.max(1,Number(round)||1)-1)%intros.length].replaceAll('{league}',competition).replaceAll('{count}',games.length);
+ const blocks=games.map(match=>{
+  const goals=(match.events||[]).filter(e=>e.type==='Gol').sort((a,b)=>a.minute-b.minute);
+  const lines=goals.map(e=>{
+   const scorer=players.find(p=>p.id===e.scorerId),assist=players.find(p=>p.id===e.assistId);
+   const name=discordBold(scorer?.name||e.player||'Gol colectivo');
+   const number=scorer?.number?' #'+discordBold(scorer.number):'';
+   const captain=scorer&&(scorer.captain||scorer.isCaptain||/\(c\)/i.test(scorer.name))?' ©️':'';
+   const assistLine=assist?' · 🎯 '+discordBold(assist.name)+(assist.number?' #'+discordBold(assist.number):''):'';
+   return '-# ⚽ '+e.minute+'’ '+name+number+captain+assistLine;
+  });
+  const mvp=match.mvp||'Sin MVP',best=(match.playerStats||[]).find(p=>p.name===mvp),bestPlayer=best?players.find(p=>p.id===best.playerId):null;
+  lines.push('-# 🌟 MVP: '+discordBold(mvp)+(bestPlayer?.number?' #'+discordBold(bestPlayer.number):''));
+  return '### * `⚽ '+discordBold(match.home)+' '+match.a+' ━ '+match.b+' '+discordBold(match.away)+' 🏟️`\n\n'+lines.join('\n');
+ }).join('\n\n');
+ return '@everyone\n\n# `🏆` '+discordBold(competition)+' • 𝐉𝐎𝐑𝐍𝐀𝐃𝐀 '+discordBold(round)+' `⚽️`\n\n***'+intro+'***\n\n⸻\n\n'+blocks+'\n\n⸻\n-# ⚽ '+discordBold(competition)+' • 𝐉𝐎𝐑𝐍𝐀𝐃𝐀 '+discordBold(round);
+}
+function copyRoundReport(competition,round){
+ const report=roundReportText(competition,round);
+ if(!report)return toast('Todavía no hay partidos registrados para esta jornada.');
+ if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(report).then(()=>toast('¡Informe de jornada copiado para Discord!')).catch(()=>copyFallback(report));
+ else copyFallback(report);
 }
  function generateMatchActions(home,away,hline,aline,hg,ag,subs){
  const events=[];
@@ -546,9 +570,7 @@ function play(home,away,competition='',fixture=null){
  const hPlayers=teamMatchPool(home);
  const aPlayers=teamMatchPool(away);
 
- if(hPlayers.length<11||aPlayers.length<11)
-  return toast('Cada equipo necesita 11 jugadores disponibles.');
-
+ // Se permite simular con plantillas incompletas, incluso sin jugadores.
  let hline=hPlayers.slice(0,11);
  let aline=aPlayers.slice(0,11);
  let hBench=hPlayers.slice(11);
@@ -573,8 +595,10 @@ function play(home,away,competition='',fixture=null){
  prepare(hline,home);
  prepare(aline,away);
 
- let hPower=hline.reduce((s,p)=>s+p.rating*(1-p.stats.fatigue/180),0)/11;
- let aPower=aline.reduce((s,p)=>s+p.rating*(1-p.stats.fatigue/180),0)/11;
+ const homeBase=Number(teams.find(t=>t.name===home)?.rating)||65;
+ const awayBase=Number(teams.find(t=>t.name===away)?.rating)||65;
+ let hPower=hline.length?hline.reduce((s,p)=>s+(Number(p.rating)||50)*(1-(p.stats?.fatigue||0)/180),0)/hline.length:homeBase;
+ let aPower=aline.length?aline.reduce((s,p)=>s+(Number(p.rating)||50)*(1-(p.stats?.fatigue||0)/180),0)/aline.length:awayBase;
 
  let hg=poisson(Math.max(.2,Math.min(3.5,1.25+(hPower-aPower)/45+.18)));
 let ag=poisson(Math.max(.2,Math.min(3.5,1.15+(aPower-hPower)/45)));
@@ -629,7 +653,7 @@ if(settings.substitutions){
    let attackers=line.filter(p=>p.position!=='POR');
    const positionFactor=p=>({DC:1.8,ED:1.5,EI:1.5,MCO:1.35,MC:1.05,MCD:.75,DFC:.55,LD:.6,LI:.6}[p.position]||1);
    let scorer=weightedChoice(attackers,p=>roleWeight(p)*positionFactor(p)*(.5+(p.rating||50)/100));
-   if(!scorer)continue;
+   if(!scorer){events.push({minute:1+Math.floor(Math.random()*90),type:'Gol',team:club,player:'Gol colectivo',scorerId:null,assistId:null,description:'Gol del equipo sin jugador registrado.'});continue;}
 
    let assist=null;
    if(Math.random()<.72){
@@ -838,6 +862,7 @@ for(const [club,line] of [[home,hline],[away,aline]]){
 
  let match={
   id:uid(),home,away,a:hg,b:ag,competition,
+  round:fixture?.round??null,
   date:new Date().toLocaleString('es'),
   events,subs,
   playerStats:playerList,
@@ -863,7 +888,7 @@ function playersPage(){let rows=players.map(p=>`<tr><td>${avatar(p)} ${esc(p.nam
 function isLeagueFormat(format){return ['Liga','Liga a una vuelta','Liga a dos vueltas','Liga + playoffs','Liguilla','Clasificatorias internacionales','Torneo triangular'].includes(format)}
 function isCupFormat(format){return !isLeagueFormat(format)}
 function compsPage(){const formats=['Liga a una vuelta','Liga a dos vueltas','Eliminación directa','Eliminación a doble partido','Fase de grupos + eliminatorias','Grupos + cuadrangular final','Playoffs','Liga + playoffs','Torneo de repechaje','Copa con ida y vuelta','Torneo triangular','Liguilla','Formato Mundial','Formato Eurocopa','Formato Copa América','Nations League','Clasificatorias internacionales','Amistosos internacionales'];shell('Competiciones',`<div class="eyebrow">LIGAS Y COPAS</div><h1>Competiciones</h1><div class="card"><h2>Nueva competición</h2><form id="compForm"><div class="row"><div class="field"><label>Nombre</label><input name="name" required></div><div class="field"><label>Formato</label><select name="format">${formats.map(x=>`<option>${x}</option>`).join('')}</select></div><div class="field"><label>Participantes</label><select name="participantType"><option value="club">Clubes</option><option value="selection">Selecciones</option></select></div><div class="field"><label>Vueltas de liga</label><select name="legs"><option value="1">Una vuelta</option><option value="2">Ida y vuelta</option></select></div><button>Crear</button></div><p class="notice">Los formatos avanzados quedan disponibles para elegir; la generación de calendario actual utiliza el motor base de liga o eliminatorias. Los torneos de grupos, playoffs, ascensos y descensos específicos requieren una fase adicional de desarrollo.</p></form></div>${comps.map((c,i)=>`<div class="card"><div class="subhead"><h2>${esc(c.name)}</h2><button class="danger mini" data-del-comp="${i}">Eliminar</button></div><p class="notice">${c.format} · ${c.participantType==='selection'?'Selecciones':'Clubes'} · ${c.teams.length} participantes · ${c.fixtures.length} partidos</p><form class="enroll" data-ci="${i}"><div class="row"><div class="field"><label>Inscribir ${c.participantType==='selection'?'selección':'club'}</label><select name="team">${teams.filter(t=>!c.teams.includes(t.name)).map(t=>`<option>${esc(t.name)}</option>`).join('')}</select></div><button ${!teams.some(t=>!c.teams.includes(t.name))||c.fixtures.length?'disabled':''}>Inscribir</button></div></form><div class="actions"><button class="secondary" data-gen="${i}" ${c.teams.length<2||c.fixtures.length?'disabled':''}>Generar ${isCupFormat(c.format)?'eliminatorias':'calendario'}</button>${isLeagueFormat(c.format)?`<button data-close-season="${i}">Cerrar competición y premiar campeón</button>`:''}</div>${isLeagueFormat(c.format)?`<h3>Clasificación</h3>${tableStand(c)}`:''}<p class="notice">Inscritos: ${c.teams.map(esc).join(' · ')||'ninguno'}</p></div>`).join('')||'<p class="empty">Todavía no hay competiciones.</p>'}`)}
-function calendarPage(){shell('Calendario',`<div class="eyebrow">PARTIDOS Y JORNADAS</div><h1>Calendario</h1>${comps.map((c,i)=>`<div class="card"><h2>${esc(c.name)}</h2>${c.fixtures.map(f=>`<div class="fixture"><span>J${f.round} · ${esc(f.home)}</span><b class="score">${f.status==='Jugado'?`${f.scoreHome} - ${f.scoreAway}`:'VS'}</b><span class="away">${esc(f.away)}</span>${f.status==='Jugado'?'<span class="pill">Jugado</span>':`<button class="mini" data-play="${i}|${f.id}">Simular</button>`}</div>`).join('')||'<p class="empty">Genera el calendario en Competiciones.</p>'}</div>`).join('')||'<p class="empty">Crea una competición.</p>'}`)}
+function calendarPage(){shell('Calendario',`<div class="eyebrow">PARTIDOS Y JORNADAS</div><h1>Calendario</h1>${comps.map((c,i)=>`<div class="card"><h2>${esc(c.name)}</h2>${[...new Set(c.fixtures.map(f=>Number(f.round)||1))].sort((a,b)=>a-b).map(r=>{const fs=c.fixtures.filter(f=>(Number(f.round)||1)===r);const ready=fs.length>0&&fs.every(f=>f.status==='Jugado');return `<div class="subhead"><h3>Jornada ${r} · ${fs.filter(f=>f.status==='Jugado').length}/${fs.length}</h3><button class="secondary mini" data-copy-round="${i}|${r}" ${ready?'':'disabled'}>📋 Copiar jornada para Discord</button></div>`;}).join('')}${c.fixtures.map(f=>`<div class="fixture"><span>J${f.round} · ${esc(f.home)}</span><b class="score">${f.status==='Jugado'?`${f.scoreHome} - ${f.scoreAway}`:'VS'}</b><span class="away">${esc(f.away)}</span>${f.status==='Jugado'?'<span class="pill">Jugado</span>':`<button class="mini" data-play="${i}|${f.id}">Simular</button>`}</div>`).join('')||'<p class="empty">Genera el calendario en Competiciones.</p>'}</div>`).join('')||'<p class="empty">Crea una competición.</p>'}`)}
 
 function matchesPage(){
  const last=matches[matches.length-1];
@@ -1292,6 +1317,7 @@ document.addEventListener('click',e=>{
  let dp=e.target.closest('[data-del-player]');if(dp){players=players.filter(x=>x.id!==dp.dataset.delPlayer);save()}
  let dc=e.target.closest('[data-del-comp]');if(dc&&confirm('¿Eliminar competición?')){comps.splice(+dc.dataset.delComp,1);save()}
  let gn=e.target.closest('[data-gen]');if(gn){let c=comps[+gn.dataset.gen];c.fixtures=isCupFormat(c.format)?cupSchedule(c):schedule(c);save();toast('Calendario generado.')}
+ let cr=e.target.closest('[data-copy-round]');if(cr){let [ci,r]=cr.dataset.copyRound.split('|');copyRoundReport(comps[+ci].name,+r)}
  let pl=e.target.closest('[data-play]');if(pl){let [ci,id]=pl.dataset.play.split('|'),f=comps[+ci].fixtures.find(x=>x.id===id);if(f&&f.status!=='Jugado')play(f.home,f.away,comps[+ci].name,f)}
  let st=e.target.closest('[data-stadium]');if(st){let t=teams[+st.dataset.stadium],name=prompt('Nombre del estadio:',t.stadium);if(name===null)return;let cap=prompt('Capacidad:',t.capacity);if(cap===null)return;t.stadium=name.trim()||'Estadio Municipal';t.capacity=Math.max(0,+cap||0);save()}
  let cl=e.target.closest('[data-close-season]');if(cl)closeLeague(+cl.dataset.closeSeason);
