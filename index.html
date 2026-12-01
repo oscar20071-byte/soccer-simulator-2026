@@ -433,7 +433,7 @@ function matchReportText(match){
  }).join('\n');
 
  const incidentText=incidents.map(e=>
-  `${e.minute}' ${e.type}: ${e.player} (${e.team})`
+  `${e.minute}' ${e.type}: ${e.player} (${e.team}) — ${e.description||e.reason||''}`
  ).join('\n');
 
  const subText=substitutions.map(s=>
@@ -615,8 +615,12 @@ function play(home,away,competition='',fixture=null){
  // recibe una ventaja clara de ocasiones y goles esperados.
  if(!hline.length&&aline.length)aExpected=Math.max(2.1,aExpected);
  if(!aline.length&&hline.length)hExpected=Math.max(2.1,hExpected);
- let hg=poisson(hExpected);
- let ag=poisson(aExpected);
+ const hRosterSize=clubPlayers(home).length,aRosterSize=clubPlayers(away).length;
+ const rosterFactor=n=>n===0?.06:n<5?.45:n<11?.72:1;
+ hExpected*=rosterFactor(hRosterSize);aExpected*=rosterFactor(aRosterSize);
+ if(hRosterSize===0&&aRosterSize>0)aExpected=Math.max(2.2,aExpected);
+ if(aRosterSize===0&&hRosterSize>0)hExpected=Math.max(2.2,hExpected);
+ let hg=poisson(hExpected);let ag=poisson(aExpected);
 
 if(settings.ownGoals){
  if(Math.random()<.04) ag++;
@@ -802,24 +806,21 @@ for(const [club,line] of [[home,hline],[away,aline]]){
    }
 
    if(Math.random()<.012){
-    p.stats.red++;
-    p.stats.suspension=Math.max(p.stats.suspension,1);
-    events.push({
-     minute:1+Math.floor(Math.random()*90),
-     type:'Roja',team:club,player:p.name,
-     description:`Tarjeta roja para ${p.name}.`
-    });
+    p.stats.red++;p.stats.suspension=Math.max(p.stats.suspension,1);
+    const redReasons=['Entrada temeraria que puso en riesgo al rival','Juego brusco grave','Agresión o conducta violenta','Impedir una ocasión manifiesta de gol con una infracción'];
+    const redReason=redReasons[Math.floor(Math.random()*redReasons.length)];
+    p.stats.lastRedReason=redReason;
+    events.push({minute:1+Math.floor(Math.random()*90),type:'Roja',team:club,player:p.name,reason:redReason,description:`Tarjeta roja para ${p.name}: ${redReason}.`});
    }
   }
 
   // Lesiones
   if(settings.injuries && Math.random()<.025){
    p.stats.injury=1+Math.floor(Math.random()*3);
-   events.push({
-    minute:1+Math.floor(Math.random()*90),
-    type:'Lesión',team:club,player:p.name,
-    description:`${p.name} sufre una lesión.`
-   });
+   const injuryReasons=['Sobrecarga muscular','Molestia muscular tras un sprint','Golpe en una disputa por el balón','Torcedura al cambiar de dirección','Mala caída durante una jugada'];
+   const injuryReason=injuryReasons[Math.floor(Math.random()*injuryReasons.length)];
+   p.stats.lastInjuryReason=injuryReason;
+   events.push({minute:1+Math.floor(Math.random()*90),type:'Lesión',team:club,player:p.name,reason:injuryReason,description:`${p.name} sufre una lesión: ${injuryReason}. Tiempo estimado de baja: ${p.stats.injury} partido(s).`});
   }
  }
 }
@@ -918,7 +919,7 @@ function sectionDiscordText(key){
  return head+body+'\n⸻\n-# SOCCER SIMULATOR 2026 · '+discordBold('TEMPORADA '+discordSeason);
 }
 function home(){shell('Centro de operaciones',`<section class="hero"><div class="eyebrow">SOCCER SIMULATOR 2026 · V2.1</div><h1>Tu fútbol.<br>Tus reglas.</h1><p>Gestiona clubes, jugadores, temporadas, lesiones, disciplina y competiciones.</p><div class="actions"><button data-go="teams">＋ Crear clubes</button><button class="secondary" data-go="players">Crear jugador</button><button class="secondary" data-go="comps">Crear competición</button></div></section><div class="grid"><div class="stat"><small>CLUBES</small><strong>${teams.length}</strong></div><div class="stat"><small>JUGADORES</small><strong>${players.length}</strong></div><div class="stat"><small>COMPETICIONES</small><strong>${comps.length}</strong></div><div class="stat"><small>PARTIDOS</small><strong>${matches.length}</strong></div></div><div class="card"><h2>Temporada ${season}</h2><p class="notice">Jugadores lesionados: ${players.filter(p=>p.stats.injury>0).length} · Suspendidos: ${players.filter(p=>p.stats.suspension>0).length}</p><button data-go="calendar">Ver calendario</button></div><div class="card"><h2>Últimos resultados</h2>${matches.length?matches.slice(-5).reverse().map(m=>`<div class="fixture"><span>${esc(m.home)}</span><b class="score">${m.a} - ${m.b}</b><span class="away">${esc(m.away)}</span></div>`).join(''):'<p class="empty">Aún no hay partidos.</p>'}</div>`)}
-function teamsPage(){shell('Clubes',`<div class="eyebrow">GESTIÓN DE CLUBES Y ESTADIOS</div><h1>Mis clubes</h1><div class="card"><h2>Crear clubes mediante importación</h2><p class="notice">Escribe uno o varios clubes, uno por línea. El número entre paréntesis es su nivel (1–100).</p><textarea id="bulkClubs" rows="4" style="width:100%;background:#081724;color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:10px" placeholder="FC Barcelona (99)&#10;Real Madrid (98)"></textarea><button id="importClubs" style="margin-top:10px">Crear clubes</button></div><div class="card"><h2>Importar equipo y plantilla completa</h2><p class="notice">Primera línea: club o selección. Después: POSICIÓN: Nombre (media) #dorsal | usuario | rol. La media es obligatoria (1–100) e influye en el rendimiento durante los partidos; puedes editarla después. El dorsal es opcional (1–99) y se asigna automáticamente si lo omites. El rol también puede quedar vacío.</p><textarea id="bulkSquad" rows="9" style="width:100%;background:#081724;color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:10px" placeholder="FC Barcelona (99)&#10;POR: RPH (85) #11 | @ejemplo | Principal&#10;DFC: Rodrigo Silva (90) #4 | @ericg.2 | Secundario"></textarea><button id="importSquad" style="margin-top:10px">Importar equipo y jugadores</button></div><div class="card"><h2>Clubes (${teams.length})</h2>${teams.map((t,i)=>`<div class="teamrow">${crest(t)}<div style="flex:1"><b>${esc(t.name)}</b><div class="notice">División ${t.division} · ${clubPlayers(t.name).length} jugadores</div><small class="muted">${esc(t.stadium)} · ${t.capacity.toLocaleString()} espectadores</small></div><button class="secondary mini" data-stadium="${i}">Estadio</button><button class="danger mini" data-del-team="${i}">Eliminar</button></div>`).join('')||'<p class="empty">Todavía no hay clubes. Usa el formulario de creación para añadirlos.</p>'}</div>`)}
+function teamsPage(){shell('Clubes',`<div class="eyebrow">GESTIÓN DE CLUBES Y ESTADIOS</div><h1>Mis clubes</h1><div class="card"><h2>Crear clubes mediante importación</h2><p class="notice">Escribe uno o varios clubes, uno por línea. El número entre paréntesis es su nivel (1–100).</p><textarea id="bulkClubs" rows="4" style="width:100%;background:#081724;color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:10px" placeholder="FC Barcelona (99)&#10;Real Madrid (98)"></textarea><button id="importClubs" style="margin-top:10px">Crear clubes</button></div><div class="card"><h2>Importar equipo y plantilla completa</h2><p class="notice">Primera línea: club o selección. Después: POSICIÓN: Nombre (media) #dorsal | usuario | rol. La media es obligatoria (1–100) e influye en el rendimiento durante los partidos; puedes editarla después. El dorsal es opcional (1–99) y se asigna automáticamente si lo omites. El rol también puede quedar vacío.</p><textarea id="bulkSquad" rows="9" style="width:100%;background:#081724;color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:10px" placeholder="FC Barcelona (99)&#10;POR: RPH (85) #11 | @ejemplo | Principal&#10;DFC: Rodrigo Silva (90) #4 | @ericg.2 | Secundario"></textarea><button id="importSquad" style="margin-top:10px">Importar equipo y jugadores</button></div><div class="card"><h2>Clubes (${teams.length})</h2>${teams.map((t,i)=>`<div class="teamrow">${crest(t)}<div style="flex:1"><b>${esc(t.name)}</b><div class="notice">Media del club: ${t.rating||65} · División ${t.division} · ${clubPlayers(t.name).length} jugadores</div><small class="muted">${esc(t.stadium)} · ${t.capacity.toLocaleString()} espectadores</small></div><button class="secondary mini" data-edit-team-rating="${i}">Editar media</button><button class="secondary mini" data-stadium="${i}">Estadio</button><button class="danger mini" data-del-team="${i}">Eliminar</button></div>`).join('')||'<p class="empty">Todavía no hay clubes. Usa el formulario de creación para añadirlos.</p>'}</div>`)}
 function playersPage(){let rows=players.map(p=>`<tr><td>${avatar(p)} ${esc(p.name)}</td><td>${esc(p.team)}</td><td>${p.position}</td><td>${p.rating} <button class="secondary mini" data-edit-rating="${p.id}">Editar</button></td><td>${p.stats.goals}</td><td>${p.stats.assists}</td><td>${p.stats.fatigue}%</td><td>${p.stats.injury?'Lesionado ('+p.stats.injury+')':'Disponible'}</td><td>${p.stats.suspension?'Suspendido ('+p.stats.suspension+')':'—'}</td><td>${p.stats.yellow}</td><td>${p.stats.cleanSheets}</td><td><button class="danger mini" data-del-player="${p.id}">Quitar</button></td></tr>`).join('');shell('Jugadores',`<div class="eyebrow">PLANTILLAS, ESTADO FÍSICO Y DISCIPLINA</div><h1>Jugadores</h1><div class="card"><h2>Registrar futbolista</h2>${teams.length?`<form id="playerForm"><div class="row"><div class="field"><label>Nombre</label><input name="name" required maxlength="48"></div><div class="field"><label>País</label><input name="country"></div><div class="field"><label>Club</label><select name="team">${teams.map(t=>`<option>${esc(t.name)}</option>`).join('')}</select></div><div class="field"><label>Fotografía</label><input name="photo" type="file" accept="image/*"></div></div><div class="row"><div class="field"><label>Edad</label><input name="age" type="number" min="15" max="50" value="20"></div><div class="field"><label>Posición</label><select name="position">${['POR','DFC','LI','LD','MCD','MC','MCO','EI','ED','DC'].map(x=>`<option>${x}</option>`).join('')}</select></div><div class="field"><label>Dorsal</label><input name="number" type="number" min="1" max="99" value="10"></div><div class="field"><label>Media</label><input name="rating" type="number" min="1" max="100" value="75" required></div><button>Guardar jugador</button></div></form>`:'<p class="empty">Primero crea un club.</p>'}</div><div class="card"><h2>Plantillas y estado de jugadores</h2><div class="tablewrap"><table><thead><tr><th>Jugador</th><th>Club</th><th>Pos.</th><th>Media</th><th>G</th><th>A</th><th>Fatiga</th><th>Lesión</th><th>Sanción</th><th>Amarillas</th><th>Porterías a cero</th><th></th></tr></thead><tbody>${rows}</tbody></table></div></div>`)}
 function isLeagueFormat(format){return ['Liga','Liga a una vuelta','Liga a dos vueltas','Liga + playoffs','Liguilla','Clasificatorias internacionales','Torneo triangular','Segunda División (liga)'].includes(format)}
 function isCupFormat(format){return !isLeagueFormat(format)}
@@ -1348,6 +1349,7 @@ document.addEventListener('click',e=>{
  let p=e.target.closest('[data-page]');if(p){page=p.dataset.page;render()}
  let g=e.target.closest('[data-go]');if(g){page=g.dataset.go;render()}
  let dt=e.target.closest('[data-del-team]');if(dt&&confirm('¿Eliminar este club y sus jugadores?')){let t=teams[+dt.dataset.delTeam];players=players.filter(x=>x.team!==t.name);teams.splice(+dt.dataset.delTeam,1);save()}
+ let etr=e.target.closest('[data-edit-team-rating]');if(etr){let team=teams[+etr.dataset.editTeamRating];if(!team)return;let value=prompt('Nueva media de '+team.name+' (1–100):',team.rating||65);if(value===null)return;let rating=Number(value);if(!Number.isInteger(rating)||rating<1||rating>100)return toast('La media del club debe ser un número entero entre 1 y 100.');team.rating=rating;save();toast('Media de '+team.name+' actualizada.')}
  let er=e.target.closest('[data-edit-rating]');if(er){let player=players.find(x=>x.id===er.dataset.editRating);if(!player)return;let value=prompt('Nueva media de '+player.name+' (1–100):',player.rating);if(value===null)return;let rating=Number(value);if(!Number.isInteger(rating)||rating<1||rating>100)return toast('La media debe ser un número entero entre 1 y 100.');player.rating=rating;save();toast('Media de '+player.name+' actualizada.')}
  let dp=e.target.closest('[data-del-player]');if(dp){players=players.filter(x=>x.id!==dp.dataset.delPlayer);save()}
  let dc=e.target.closest('[data-del-comp]');if(dc&&confirm('¿Eliminar competición?')){comps.splice(+dc.dataset.delComp,1);save()}
