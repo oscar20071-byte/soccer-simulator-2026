@@ -600,11 +600,23 @@ function play(home,away,competition='',fixture=null){
 
  const homeBase=Number(teams.find(t=>t.name===home)?.rating)||65;
  const awayBase=Number(teams.find(t=>t.name===away)?.rating)||65;
- let hPower=hline.length?hline.reduce((s,p)=>s+(Number(p.rating)||50)*(1-(p.stats?.fatigue||0)/180),0)/hline.length:homeBase;
- let aPower=aline.length?aline.reduce((s,p)=>s+(Number(p.rating)||50)*(1-(p.stats?.fatigue||0)/180),0)/aline.length:awayBase;
+ // Un equipo sin jugadores disponibles queda muy debilitado: no se le
+ // concede la valoración base del club como si tuviera una plantilla.
+ let hPower=hline.length?hline.reduce((s,p)=>s+(Number(p.rating)||50)*(1-(p.stats?.fatigue||0)/180),0)/hline.length:20;
+ let aPower=aline.length?aline.reduce((s,p)=>s+(Number(p.rating)||50)*(1-(p.stats?.fatigue||0)/180),0)/aline.length:20;
 
- let hg=poisson(Math.max(.2,Math.min(3.5,1.25+(hPower-aPower)/45+.18)));
-let ag=poisson(Math.max(.2,Math.min(3.5,1.15+(aPower-hPower)/45)));
+ let hExpected=hline.length
+  ?Math.max(.2,Math.min(3.5,1.25+(hPower-aPower)/45+.18))
+  :.12;
+ let aExpected=aline.length
+  ?Math.max(.2,Math.min(3.5,1.15+(aPower-hPower)/45))
+  :.12;
+ // Si solo uno de los equipos tiene jugadores, el rival con plantilla
+ // recibe una ventaja clara de ocasiones y goles esperados.
+ if(!hline.length&&aline.length)aExpected=Math.max(2.1,aExpected);
+ if(!aline.length&&hline.length)hExpected=Math.max(2.1,hExpected);
+ let hg=poisson(hExpected);
+ let ag=poisson(aExpected);
 
 if(settings.ownGoals){
  if(Math.random()<.04) ag++;
