@@ -155,10 +155,13 @@
  font-size:13px;
  letter-spacing:.08em;
 }
+
+.portal{min-height:100vh;padding:34px 16px;background:radial-gradient(ellipse at 80% 0,#0d5b4b44,transparent 45%),var(--bg);color:var(--txt)}.portal-card{max-width:920px;margin:4vh auto;background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:28px;box-shadow:0 18px 55px #0005}.portal-card h1{font-size:clamp(30px,5vw,44px);margin:10px 0}.portal-section{background:#081724;border:1px solid var(--line);border-radius:14px;padding:17px;margin-top:15px}.portal-section h2{font-size:18px;margin:0 0 12px}.portal-section form{display:flex;gap:10px;align-items:end;flex-wrap:wrap}.portal-section label{flex:1;min-width:170px}.portal-user,.portal-title{display:flex;align-items:center;justify-content:space-between;gap:12px}.portal-comp{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:13px 0;border-bottom:1px solid var(--line)}.portal-comp small{display:block;color:var(--muted);margin-top:3px}.portal-join{display:flex;gap:7px;align-items:center}.portal-join input{width:min(230px,38vw)}.portal-admin-actions{grid-column:1/-1;display:flex;gap:7px}.key-value{font:800 21px ui-monospace,monospace;letter-spacing:2px;margin:9px 0;color:var(--green);overflow-wrap:anywhere}.portal [hidden]{display:none!important}#simulatorApp{display:none}@media(max-width:620px){.portal-card{padding:17px}.portal-comp{grid-template-columns:1fr}.portal-join{width:100%}.portal-join input{width:100%;flex:1}.portal-admin-actions{grid-column:auto}}
 </style>
 </head>
 <body>
-<div class="app">
+<section id="workspacePortal" class="portal"><div class="portal-card"><div class="eyebrow">SOCCER SIMULATOR 2026 · PLATAFORMA ONLINE</div><h1>Centro de competiciones</h1><p class="muted">El administrador crea los torneos. Cada competición tiene su propia clave y sus datos quedan guardados en PostgreSQL.</p><div id="portalStatus" class="notice">Conectando con el servidor…</div><div id="portalSetup"></div><div id="portalLogin"></div><div id="portalCreate"></div><div id="portalCompetitions"></div><div id="portalKey" class="notice" hidden></div></div></section>
+<div id="simulatorApp"><div class="app">
 <aside class="side">
  <div class="brand">SOCCER<b>SIM</b><small>SIMULATOR 2026 · V2.1</small></div>
  <nav class="nav" id="sideNav"></nav>
@@ -169,11 +172,12 @@
  <nav class="mobilebar" id="mobileNav"></nav>
  <main class="content" id="view"></main>
 </div>
-</div>
+</div></div>
 <script src="scripts/cargar-datos.js"></script>
  
  <script>
-const KEY='ss26v21_';
+const workspaceId=sessionStorage.getItem('ss26_workspace')||'';
+const KEY='ss26v21_'+(workspaceId||'local')+'_';
 
 function read(k,d){
  try{
@@ -288,12 +292,10 @@ function initPlayer(p){p.stats={...defaults,...(p.stats||{})};return p}
 players.forEach(initPlayer);
 teams.forEach(t=>{t.stadium=t.stadium||'Estadio Municipal';t.capacity=t.capacity||25000;t.division=t.division||1;t.startingLineup=Array.isArray(t.startingLineup)?t.startingLineup:[]});
 function save(){
- for(const [k,v] of Object.entries({
-  teams,players,comps,matches,champions,awards,season,settings
- })){
-  localStorage.setItem(KEY+k,JSON.stringify(v));
- }
+ const snapshot={version:'2.2',season,teams,players,comps,matches,champions,awards,settings};
+ for(const [k,v] of Object.entries({teams,players,comps,matches,champions,awards,season,settings}))localStorage.setItem(KEY+k,JSON.stringify(v));
  render();
+ if(workspaceId&&window.__workspaceSave)window.__workspaceSave(snapshot);
 }
 function toast(s){let e=document.querySelector('.toast');if(e)e.remove();e=document.createElement('div');e.className='toast';e.textContent=s;document.body.append(e);setTimeout(()=>e.remove(),2500)}
 function nav(){for(const id of ['sideNav','mobileNav'])document.getElementById(id).innerHTML=pages.map(([k,ic,n])=>`<button class="${page===k?'active':''}" data-page="${k}">${ic} ${n}</button>`).join('')}
@@ -567,8 +569,10 @@ function copyRoundReport(competition,round){
  return events;
 }
  
-function play(home,away,competition='',fixture=null){
+async function play(home,away,competition='',fixture=null){
  if(home===away)return toast('Elige dos clubes diferentes.');
+ if(!workspaceId)return toast('Entra en una competición para simular partidos.');
+ const rollback=JSON.parse(JSON.stringify({teams,players,comps,matches,champions,awards,season,settings}));
 
  const hPlayers=teamMatchPool(home);
  const aPlayers=teamMatchPool(away);
@@ -886,16 +890,10 @@ for(const [club,line] of [[home,hline],[away,aline]]){
  };
 
  matches.push(match);
-
- if(fixture){
-  fixture.status='Jugado';
-  fixture.scoreHome=hg;
-  fixture.scoreAway=ag;
-  fixture.matchId=match.id;
- }
-
- save();
- toast(`Final: ${home} ${hg} - ${ag} ${away}`);
+ if(fixture){fixture.status='Jugado';fixture.scoreHome=hg;fixture.scoreAway=ag;fixture.matchId=match.id;}
+ try{const audit=await window.__workspaceAudit(match);match.sha256=audit.sha256;match.auditId=audit.auditId;}
+ catch(error){teams=rollback.teams;players=rollback.players;comps=rollback.comps;matches=rollback.matches;champions=rollback.champions;awards=rollback.awards;season=rollback.season;settings=rollback.settings;render();toast('No se guardó el partido: falló la auditoría SHA-256. '+error.message);return;}
+ save();toast(`Final: ${home} ${hg} - ${ag} ${away} · SHA-256 registrado`);
 }
 function tableStand(c){let r=standings(c);return r.length?`<div class="actions"><button class="secondary mini" data-copy-table="${esc(c.name)}">📋 Copiar tabla para Discord</button></div><div class="tablewrap"><table><thead><tr><th>#</th><th>Club</th><th>PJ</th><th>G</th><th>E</th><th>P</th><th>GF</th><th>GC</th><th>DG</th><th>PTS</th></tr></thead><tbody>${r.map((x,i)=>`<tr><td>${i+1}</td><td>${esc(x.name)}</td><td>${x.pj}</td><td>${x.g}</td><td>${x.e}</td><td>${x.p}</td><td>${x.gf}</td><td>${x.gc}</td><td>${x.gf-x.gc}</td><td><b>${x.pts}</b></td></tr>`).join('')}</tbody></table></div>`:'<p class="empty">Inscribe al menos dos clubes.</p>'}
 function copyTextToDiscord(value,success){if(!value)return toast('No hay datos para copiar.');if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(value).then(()=>toast(success||'¡Copiado para Discord!')).catch(()=>copyFallback(value));else copyFallback(value)}
@@ -1434,6 +1432,39 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
 applyTheme();
 render();
 inicializarDatosCompartidos();
+</script>
+<script>
+(()=>{
+const $=id=>document.getElementById(id),portal=$('workspacePortal'),app=$('simulatorApp'),wid=sessionStorage.getItem('ss26_workspace')||'';
+const api=async(p,o={})=>{const r=await fetch('/api'+p,{method:o.method||'GET',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:o.body?JSON.stringify(o.body):undefined});let d={};try{d=await r.json()}catch{}if(!r.ok)throw Error(d.error||'Error');return d;};
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const keys=['teams','players','comps','matches','champions','awards','season','settings'];
+function setLocal(id,s){keys.forEach(k=>{if(s[k]!==undefined)localStorage.setItem('ss26v21_'+id+'_'+k,JSON.stringify(s[k]));});}
+function legacy(){let o={version:'2.1'};keys.forEach(k=>{try{let v=localStorage.getItem('ss26v21_'+k);if(v!==null)o[k]=JSON.parse(v)}catch{}});return o.teams?.length||o.players?.length||o.comps?.length||o.matches?.length?o:null;}
+async function openComp(id,isAdmin){try{let d=await api('/competitions/'+id+'/state'),s=d.state||{},migrated=false;if(isAdmin&&!localStorage.getItem('ss26_cloud_migrated')){let old=legacy();if(old){s={...s,...old};await api('/competitions/'+id+'/state',{method:'PUT',body:{state:s}});localStorage.setItem('ss26_cloud_migrated','1');migrated=true;}}setLocal(id,s);sessionStorage.setItem('ss26_workspace',String(id));sessionStorage.setItem('ss26_revision',String(d.revision+(migrated?1:0)));location.reload();}catch(e){alert(e.message)}}
+async function render(){
+ try{
+ const [setup,me,list]=await Promise.all([api('/setup/status'),api('/me'),api('/competitions')]),user=me.user,cs=list.competitions||[];
+ $('portalStatus').textContent='Servidor conectado · PostgreSQL disponible';
+ $('portalSetup').innerHTML=!setup.adminConfigured?'<div class="portal-section"><h2>Crear administrador (solo una vez)</h2><form id="firstAdmin"><label>Usuario<input name="username" minlength="3" maxlength="32" required></label><label>Contraseña (mínimo 10 caracteres)<input name="password" type="password" minlength="10" maxlength="72" required></label><button class="primary">Configurar administrador</button></form></div>':'';
+ $('portalLogin').innerHTML=setup.adminConfigured&&!user?'<div class="portal-section"><h2>Acceso administrador</h2><form id="adminLogin"><label>Usuario<input name="username" required></label><label>Contraseña<input name="password" type="password" required></label><button class="primary">Entrar</button></form></div>':user?'<div class="portal-section portal-user"><b>Administrador: '+esc(user.username)+'</b><button id="logout" class="secondary mini">Cerrar sesión</button></div>':'';
+ $('portalCreate').innerHTML=user?'<div class="portal-section"><h2>Crear competición</h2><form id="createComp"><label>Nombre<input name="name" maxlength="90" required></label><label>Temporada<input name="season" placeholder="2026/27" maxlength="30" required></label><label>Formato<select name="format"><option>Liga a una vuelta</option><option>Liga a dos vueltas</option><option>Segunda División</option><option>Playoffs de ascenso</option><option>Copa</option><option>Personalizado</option></select></label><button class="primary">＋ Crear competición</button></form></div>':'';
+ $('portalCompetitions').innerHTML='<div class="portal-section"><div class="portal-title"><h2>Competiciones</h2><span class="pill">'+cs.length+'</span></div>'+(cs.length?cs.map(c=>'<article class="portal-comp"><div><b>'+esc(c.name)+'</b><small>'+esc(c.season)+' · '+esc(c.format)+'</small></div>'+(user?'<button class="primary openComp" data-id="'+c.id+'">Abrir</button>':'<form class="joinComp" data-id="'+c.id+'"><input name="accessKey" required placeholder="Clave de acceso"><button class="primary">Entrar</button></form>')+(user?'<div class="portal-admin-actions"><button class="secondary mini renewKey" data-id="'+c.id+'">Renovar clave</button><button class="danger mini deleteComp" data-id="'+c.id+'">Eliminar</button></div>':'')+'</article>').join(''):'<p class="empty">No hay competiciones creadas. El administrador debe crear la primera.</p>')+'</div>';
+ if($('firstAdmin'))$('firstAdmin').onsubmit=async e=>{e.preventDefault();try{await api('/setup/first-admin',{method:'POST',body:Object.fromEntries(new FormData(e.target))});render();}catch(x){alert(x.message)}};
+ if($('adminLogin'))$('adminLogin').onsubmit=async e=>{e.preventDefault();try{await api('/login',{method:'POST',body:Object.fromEntries(new FormData(e.target))});render();}catch(x){alert(x.message)}};
+ if($('logout'))$('logout').onclick=async()=>{await api('/logout',{method:'POST'});render();};
+ if($('createComp'))$('createComp').onsubmit=async e=>{e.preventDefault();try{let d=await api('/competitions',{method:'POST',body:Object.fromEntries(new FormData(e.target))});$('portalKey').hidden=false;$('portalKey').innerHTML='<b>Clave nueva · '+esc(d.competition.name)+'</b><div class="key-value">'+esc(d.accessKey)+'</div><button id="copyKey" class="secondary mini">📋 Copiar clave</button><p>Guárdala ahora; solo se muestra una vez.</p>';$('copyKey').onclick=()=>navigator.clipboard.writeText(d.accessKey);render();$('portalKey').hidden=false;}catch(x){alert(x.message)}};
+ document.querySelectorAll('.openComp').forEach(b=>b.onclick=()=>openComp(b.dataset.id,true));
+ document.querySelectorAll('.joinComp').forEach(f=>f.onsubmit=async e=>{e.preventDefault();try{let id=f.dataset.id,key=new FormData(f).get('accessKey');await api('/competitions/join',{method:'POST',body:{competitionId:id,accessKey:key}});openComp(id,false);}catch(x){alert(x.message)}});
+ document.querySelectorAll('.renewKey').forEach(b=>b.onclick=async()=>{if(!confirm('La clave anterior dejará de funcionar. ¿Renovar?'))return;try{let d=await api('/competitions/'+b.dataset.id+'/access-key',{method:'PUT',body:{}});$('portalKey').hidden=false;$('portalKey').innerHTML='<b>Nueva clave:</b><div class="key-value">'+esc(d.accessKey)+'</div><button id="copyKey" class="secondary mini">📋 Copiar clave</button>';$('copyKey').onclick=()=>navigator.clipboard.writeText(d.accessKey);}catch(x){alert(x.message)}});
+ document.querySelectorAll('.deleteComp').forEach(b=>b.onclick=async()=>{if(!confirm('¿Eliminar esta competición y todos sus datos?'))return;try{await api('/competitions/'+b.dataset.id,{method:'DELETE'});render();}catch(x){alert(x.message)}});
+ }catch(e){$('portalStatus').textContent='No se pudo conectar al servidor: '+e.message+'. Comprueba PostgreSQL y el despliegue.';}
+}
+window.__workspaceSave=async state=>{if(!wid)return;try{let d=await api('/competitions/'+wid+'/state',{method:'PUT',body:{state}});sessionStorage.setItem('ss26_revision',String(d.revision));}catch(e){console.error(e);alert('No se pudo guardar en PostgreSQL: '+e.message);}};
+window.__workspaceAudit=async match=>{if(!wid)throw Error('No hay competición activa.');return api('/competitions/'+wid+'/simulations',{method:'POST',body:{match}});};
+if(wid){portal.hidden=true;app.style.display='block';api('/competitions/'+wid+'/state').then(d=>{let seen=Number(sessionStorage.getItem('ss26_revision')||0);if(d.revision>seen){setLocal(wid,d.state||{});sessionStorage.setItem('ss26_revision',String(d.revision));if(seen>0)location.reload();}}).catch(e=>{sessionStorage.removeItem('ss26_workspace');sessionStorage.removeItem('ss26_revision');portal.hidden=false;app.style.display='none';$('portalStatus').textContent='Vuelve a entrar: '+e.message;});}else{portal.hidden=false;app.style.display='none';}
+render();
+})();
 </script>
 <script src="scripts/acta-oficial.js"></script>
 </body>
