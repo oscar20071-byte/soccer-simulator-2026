@@ -1,44 +1,32 @@
-# Soccer Simulator 2026 · v2.2 Cloud
+# Soccer Simulator 2026 · v2.3 Local
 
-Soccer Simulator 2026 conserva su interfaz v2.1 y sus módulos, ahora con backend Node.js + Express, PostgreSQL, acceso por clave de competición y auditoría SHA-256 de los partidos.
+Simulador de fútbol estático para GitHub Pages. No necesita servidor, PostgreSQL, Neon, Render, cuentas ni claves externas.
 
-## Requisitos
-- Node.js 20 o superior.
-- PostgreSQL (Neon recomendado).
-- Una instancia Node.js (Render recomendado).
+## Publicación en GitHub Pages
+1. Mantén los archivos del simulador en la rama principal.
+2. En GitHub abre **Settings → Pages**.
+3. En **Build and deployment**, selecciona **Deploy from a branch**.
+4. Selecciona la rama `main` y la carpeta `/ (root)`.
+5. Guarda y abre la URL de GitHub Pages del repositorio.
 
-## Despliegue en Render
-1. Sube este repositorio a GitHub y crea un servicio Web en Render usando el repositorio.
-2. Render detectará `render.yaml`. El comando de instalación es `npm install` y el inicio es `npm start`.
-3. Crea una base de datos PostgreSQL en Neon.
-4. En las variables de entorno del servicio Render configura:
-   - `DATABASE_URL`: cadena de conexión de Neon.
-   - `DATABASE_SSL`: `true`.
-   - `SESSION_SECRET`: Render puede generarla automáticamente mediante el blueprint.
-   - `NODE_ENV`: `production`.
-5. Espera a que el servicio esté **Live** y abre su URL.
+No se requiere ejecutar `npm install` ni configurar variables de entorno.
 
-## Primer acceso
-- En la pantalla inicial configura una sola cuenta de administrador. El usuario debe tener entre 3 y 32 caracteres; la contraseña, entre 10 y 72.
-- El administrador crea cada competición con su nombre, temporada y formato. No se precargan competiciones.
-- La clave de acceso se genera al crear la competición y se muestra una sola vez. Cópiala y compártela con sus participantes.
-- Los participantes eligen la competición e introducen su clave. No necesitan correo ni una cuenta individual.
-- El administrador puede renovar la clave o eliminar la competición.
+## Funciones
+- Gestión local de clubes, jugadores, plantillas y alineaciones.
+- Creación y gestión de competiciones, calendarios y partidos.
+- Simulación de partidos, lesiones, sanciones y estadísticas.
+- Premios, estadios, historial y configuración.
+- Copiar informes, tablas y estadísticas para Discord.
+- Exportar e importar respaldos JSON.
+- Huella SHA-256 local por partido y verificación desde el navegador.
+- Almacenamiento mediante `localStorage` y funcionamiento PWA con caché.
 
-## Almacenamiento y auditoría
-- El estado de cada espacio de competición se guarda en PostgreSQL y se comparte con quienes acceden con su clave.
-- Cada partido simulado se registra en `match_audits` con su acta JSON y huella SHA-256.
-- La verificación compara la huella guardada con el acta almacenada y con el acta que muestra el navegador.
-- SHA-256 permite detectar cambios en el acta auditada; no acredita por sí solo quién creó el resultado.
-- Los datos antiguos de Soccer Simulator guardados en el navegador se pueden migrar al primer espacio que abra el administrador desde ese mismo navegador.
+## Límites de la versión local
+- Los datos quedan guardados en el navegador y dispositivo donde se utilizan.
+- Borrar los datos del navegador puede eliminar el progreso; exporta respaldos JSON periódicamente.
+- Los participantes no comparten automáticamente sus cambios ni existe sincronización entre dispositivos.
+- No hay cuentas, claves de acceso compartidas ni panel de administración en línea.
+- La huella SHA-256 se calcula en el navegador. Sirve para comprobar si el acta guardada coincide con su huella, pero no es un registro inmutable ni una prueba independiente contra alguien que pueda modificar los datos locales.
 
-## Desarrollo local
-1. Copia `.env.example` a `.env` y completa `DATABASE_URL` y `SESSION_SECRET`.
-2. Ejecuta `npm install`.
-3. Ejecuta `npm start`.
-4. Abre `http://localhost:3000`.
-
-También puedes ejecutar `npm run db:init` para crear las tablas manualmente. El servidor prepara el esquema automáticamente al arrancar.
-
-## Importante
-La aplicación ya no puede funcionar como plataforma multiusuario completa en GitHub Pages porque Pages solo aloja archivos estáticos. Para utilizar inicio de sesión, PostgreSQL, claves y auditoría, debe ejecutarse en un servicio Node.js como Render.
+## Respaldo recomendado
+En **Configuración**, utiliza la opción de exportar respaldo JSON y conserva una copia fuera del navegador. Para continuar en otro dispositivo, importa ese archivo allí.
