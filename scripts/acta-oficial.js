@@ -4,8 +4,8 @@
 
   const originalPlay = window.play;
   if (typeof originalPlay === 'function') {
-    window.play = function (...args) {
-      const result = originalPlay.apply(this, args);
+    window.play = async function (...args) {
+      const result = await originalPlay.apply(this, args);
       try {
         const match = matches[matches.length - 1];
         if (match) {
@@ -40,6 +40,8 @@
           match.injuries = (match.events || [])
             .filter(e => e.type === 'Lesión')
             .map(e => ({ minute: e.minute, player: e.player, team: e.team }));
+          match.sha256 = await sha256(canonicalMatch(match));
+          match.integrityHash = match.sha256;
           localStorage.setItem('ss26v21_matches', JSON.stringify(matches));
           if (typeof render === 'function' && page === 'matches') render();
         }
@@ -51,22 +53,16 @@
   }
 
   function canonicalMatch(match) {
-    return JSON.stringify({
-      id: match.id,
-      home: match.home,
-      away: match.away,
-      a: match.a,
-      b: match.b,
-      competition: match.competition || '',
-      date: match.date || '',
-      events: match.events || [],
-      subs: match.subs || [],
-      playerStats: match.playerStats || [],
-      mvp: match.mvp || '',
-      randomEvents: match.randomEvents || [],
-      statistics: match.statistics || null,
-      injuries: match.injuries || []
-    });
+    const copy = { ...match };
+    delete copy.sha256;
+    delete copy.auditId;
+    delete copy.integrityHash;
+    const canonical = value => Array.isArray(value)
+      ? '[' + value.map(canonical).join(',') + ']'
+      : value && typeof value === 'object'
+        ? '{' + Object.keys(value).sort().map(key => JSON.stringify(key) + ':' + canonical(value[key])).join(',') + '}'
+        : JSON.stringify(value);
+    return canonical(copy);
   }
 
   async function sha256(text) {

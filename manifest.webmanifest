@@ -1,12 +1,12 @@
 {
-  "name": "Soccer Simulator 2026 · Cloud",
-  "short_name": "SoccerSim Cloud",
+  "name": "Soccer Simulator 2026",
+  "short_name": "SoccerSim",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "background_color": "#07131f",
   "theme_color": "#07131f",
-  "description": "Simulador de fútbol con PostgreSQL, claves de competición y auditoría SHA-256.",
+  "description": "Simulador de fútbol local para GitHub Pages con estadísticas y huellas SHA-256.",
   "icons": [
     {
       "src": "./icon-192.png",
