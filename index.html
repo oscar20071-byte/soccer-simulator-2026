@@ -204,7 +204,7 @@ let selectedTeam='';
 
 let teams=read('teams',[]),players=read('players',[]),comps=read('comps',[]),matches=read('matches',[]),champions=read('champions',[]),awards=read('awards',[]),season=read('season',2026),page='home';
 // Vincula cada calendario y acta a un ID único de competición, no solo al nombre.
-comps.forEach(c=>{c.fixtures=Array.isArray(c.fixtures)?c.fixtures:[];c.fixtures.forEach(f=>{f.competitionId=c.id;const linked=matches.find(m=>m.id===f.matchId);if(linked&&!linked.competitionId)linked.competitionId=c.id;});});
+comps.forEach(c=>{c.fixtures=Array.isArray(c.fixtures)?c.fixtures:[];c.fixtures.forEach(f=>{f.competitionId=c.id;const linked=matches.find(m=>m.id===f.matchId||m.fixtureId===f.id);if(linked&&!linked.competitionId)linked.competitionId=c.id;});});
  
   const DEFAULT_SETTINGS={
  cards:true,
@@ -368,7 +368,7 @@ function importSquadBlock(raw){
  return {team:team.name,count:newPlayers.length};
 }
 function strength(n){let a=clubPlayers(n).filter(p=>!p.stats.injury&&!p.stats.suspension).sort((x,y)=>y.rating-x.rating).slice(0,11);return a.length?a.reduce((s,p)=>s+(+p.rating||60),0)/a.length:(teams.find(t=>t.name===n)?.rating||65)}
-function standings(c){let r=c.teams.map(name=>({name,pj:0,g:0,e:0,p:0,gf:0,gc:0,pts:0})),m=Object.fromEntries(r.map(x=>[x.name,x]));matches.filter(x=>x.competitionId?x.competitionId===c.id:x.competition===c.name).forEach(x=>{let h=m[x.home],a=m[x.away];if(!h||!a)return;h.pj++;a.pj++;h.gf+=x.a;h.gc+=x.b;a.gf+=x.b;a.gc+=x.a;if(x.a>x.b){h.g++;h.pts+=3;a.p++}else if(x.a<x.b){a.g++;a.pts+=3;h.p++}else{h.e++;a.e++;h.pts++;a.pts++}});return r.sort((a,b)=>b.pts-a.pts||(b.gf-b.gc)-(a.gf-a.gc)||b.gf-a.gf)}
+function standings(c){let r=c.teams.map(name=>({name,pj:0,g:0,e:0,p:0,gf:0,gc:0,pts:0})),m=Object.fromEntries(r.map(x=>[x.name,x]));matches.filter(x=>x.competitionId===c.id).forEach(x=>{let h=m[x.home],a=m[x.away];if(!h||!a)return;h.pj++;a.pj++;h.gf+=x.a;h.gc+=x.b;a.gf+=x.b;a.gc+=x.a;if(x.a>x.b){h.g++;h.pts+=3;a.p++}else if(x.a<x.b){a.g++;a.pts+=3;h.p++}else{h.e++;a.e++;h.pts++;a.pts++}});return r.sort((a,b)=>b.pts-a.pts||(b.gf-b.gc)-(a.gf-a.gc)||b.gf-a.gf)}
 function schedule(c){let a=[...c.teams];if(a.length<2)return[];if(a.length%2)a.push(null);let n=a.length,cycleRounds=n-1,half=n/2,total=Math.max(1,Math.min(100,Number(c.roundCount)||cycleRounds*(c.legs===2?2:1))),fs=[];for(let r=0;r<total;r++){let cycle=Math.floor(r/cycleRounds),local=r%cycleRounds,rot=[...a];for(let k=0;k<local;k++)rot=[rot[0],rot[n-1],...rot.slice(1,n-1)];for(let i=0;i<half;i++){let x=rot[i],y=rot[n-1-i];if(x&&y){let home=((local+i+cycle)%2===0)?x:y;fs.push({id:uid(),round:r+1,home,away:home===x?y:x,status:'Pendiente'})}}}return fs}
 function cupSchedule(c){let pool=[...c.teams].sort(()=>Math.random()-.5),fs=[],round=1;while(pool.length>1){let next=[];for(let i=0;i<pool.length;i+=2){if(!pool[i+1]){next.push(pool[i]);continue}fs.push({id:uid(),round,home:pool[i],away:pool[i+1],status:'Pendiente'});next.push('Ganador '+fs[fs.length-1].id)}pool=next;round++}return fs}
 function poisson(l){let z=Math.exp(-l),k=0,p=1;do{k++;p*=Math.random()}while(p>z&&k<8);return Math.min(7,k-1)}
@@ -483,7 +483,7 @@ function discordBold(value){
  return String(value??'').toUpperCase().split('').map(ch=>map[ch]||ch).join('');
 }
 function roundReportText(competition,round,competitionId=null){
- const games=matches.filter(m=>(competitionId?(m.competitionId===competitionId||(!m.competitionId&&m.competition===competition)):m.competition===competition)&&Number(m.round)===Number(round));
+ const games=matches.filter(m=>(competitionId?m.competitionId===competitionId:false)&&Number(m.round)===Number(round));
  if(!games.length)return '';
  const intros=['¡La emoción de {league} continúa! {count} encuentros dejaron grandes actuaciones y puntos importantes en la lucha por la competición.','¡Jornada intensa en {league}! {count} partidos marcaron el pulso de la clasificación y dejaron momentos para recordar.','¡El espectáculo no se detiene en {league}! Tras {count} encuentros, la lucha por los objetivos sigue más emocionante que nunca.','¡Otra fecha vibrante de {league}! {count} enfrentamientos trajeron goles, emoción y movimientos importantes en la tabla.'];
  const intro=intros[(Math.max(1,Number(round)||1)-1)%intros.length].replaceAll('{league}',competition).replaceAll('{count}',games.length);
