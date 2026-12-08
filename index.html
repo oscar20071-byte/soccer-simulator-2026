@@ -347,12 +347,8 @@ function importSquadBlock(raw){
   entries.push({position,name,username,role,number,rating});
  }
  let team=teams.find(t=>t.name.toLowerCase()===header.name.toLowerCase());
- const newNames=new Set(),newUsers=new Set();
- for(const item of entries){
-  const nk=item.name.toLowerCase(),uk=item.username.toLowerCase();
-  if(players.some(p=>p.team===(team?.name||header.name)&&(String(p.username||'').toLowerCase()===uk||p.name.toLowerCase()===nk))||newNames.has(nk)||newUsers.has(uk))throw new Error('Jugador duplicado: '+item.name);
-  newNames.add(nk);newUsers.add(uk);
- }
+ // Se permiten varios jugadores con el mismo nombre y usuario de Discord dentro del mismo club.
+ // Cada registro se guarda como un jugador independiente con su propio ID y dorsal.
  const used=new Set(clubPlayers(team?.name||header.name).map(p=>Number(p.number)).filter(n=>Number.isInteger(n)&&n>=1&&n<=99));
  for(const item of entries.filter(x=>x.number!==null)){
   if(used.has(item.number))throw new Error('El dorsal #'+item.number+' ya está ocupado en '+header.name+'.');
